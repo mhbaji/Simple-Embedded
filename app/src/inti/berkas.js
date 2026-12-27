@@ -25,3 +25,20 @@ export async function buka() {
 
 export const bolehBuang = () =>
   ask('Perubahan belum disimpan. Lanjutkan tanpa menyimpan?', { title: 'Simple Embedded', kind: 'warning' });
+
+const filterIno = [{ name: 'Sketch Arduino', extensions: ['ino'] }];
+
+export async function eksporIno(kode) {
+  pastikanDesktop();
+  let tujuan = await save({ filters: filterIno, defaultPath: 'sketch.ino' });
+  if (!tujuan) return null;
+  if (!tujuan.toLowerCase().endsWith('.ino')) tujuan += '.ino';
+  await invoke('tulis_proyek', { lokasi: tujuan, isi: kode });
+  return tujuan;
+}
+
+export async function imporIno() {
+  pastikanDesktop();
+  const lokasi = await open({ filters: filterIno, multiple: false, directory: false });
+  return lokasi ? invoke('baca_proyek', { lokasi }) : null;
+}

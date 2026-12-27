@@ -75,14 +75,14 @@
   <text x={BOARD.x + 12} y={BOARD.y + 24} fill="#fff" font-weight="bold">Arduino Uno</text>
 
   {#each rangkaian.kabel as w, i}
-    {@const d = jalurKabel(w)}
-    <path {d} class="kabel" class:dipilih={pilihan?.jenis === 'kabel' && pilihan.id === i} />
+    {const d = $derived(jalurKabel(w))}
+    <path {d} class={['kabel', { dipilih: pilihan?.jenis === 'kabel' && pilihan.id === i }]} />
     <path {d} class="sentuh" data-kabel={i}
       onpointerdown={(e) => { e.stopPropagation(); pilihan = { jenis: 'kabel', id: i }; }} />
   {/each}
 
   {#each rangkaian.komponen as k (k.id)}
-    {@const def = ambilKomponen(k.jenis)}
+    {const def = $derived(ambilKomponen(k.jenis))}
     <g class="komponen" data-id={k.id} onpointerdown={(e) => tekanKomponen(e, k)}
       transform="translate({k.x} {k.y}) rotate({k.putar} {def.lebar / 2} {def.tinggi / 2})">
       {#if pilihan?.jenis === 'komponen' && pilihan.id === k.id}
@@ -92,7 +92,7 @@
         <path d="M0 10 H80" class="kaki" />
         <rect x="14" y="1" width="52" height="18" rx="6" fill="#d9b98a" stroke="#6b5434" />
       {:else if k.jenis === 'led-merah'}
-        {@const t = terang[k.id] ?? 0}
+        {const t = $derived(terang[k.id] ?? 0)}
         <path d="M0 20 H60" class="kaki" />
         <circle cx="30" cy="20" r="26" fill="#ff3b30" opacity={t * 0.35} />
         <circle cx="30" cy="20" r="15" fill="#ff3b30" fill-opacity={0.18 + t * 0.82}
@@ -112,7 +112,7 @@
   {/if}
 
   {#each PIN_BOARD as p}
-    {@const pos = posisiPin(rangkaian, { k: 'uno', p })}
+    {const pos = $derived(posisiPin(rangkaian, { k: 'uno', p }))}
     <text x={pos.x - 12} y={pos.y + 4} text-anchor="end" fill="#fff" class="nama">{p}</text>
     <circle cx={pos.x} cy={pos.y} r="6" class="pin" data-pin="uno.{p}"
       fill={merah(p) ? '#e11d2e' : p === 'GND' ? '#333' : '#f4c542'}
@@ -121,7 +121,7 @@
 
   {#each rangkaian.komponen as k (k.id)}
     {#each ambilKomponen(k.jenis).pin as p}
-      {@const pos = posisiPin(rangkaian, { k: k.id, p: p.nama })}
+      {const pos = $derived(posisiPin(rangkaian, { k: k.id, p: p.nama }))}
       <circle cx={pos.x} cy={pos.y} r="6" class="pin" fill="#fff" stroke="#222" stroke-width="2"
         data-pin="{k.id}.{p.nama}" onpointerdown={(e) => tekanPin(e, { k: k.id, p: p.nama })}>
         <title>{k.id} kaki {p.nama}{p.nama === 'A' ? ' (anoda, +)' : p.nama === 'K' ? ' (katoda, -)' : ''}</title>

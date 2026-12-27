@@ -2,15 +2,21 @@
 
 use std::{fs, process::Command, time::SystemTime};
 
-/// Compile sketch dengan arduino-cli, hasilnya isi file .hex
+#[derive(serde::Serialize)]
+struct HasilCompile {
+    hex: String,
+    keluaran: String,
+}
+
+/// Compile sketch dengan arduino-cli, hasilnya isi file .hex dan pesannya
 #[tauri::command]
-async fn compile_sketch(kode: String, fqbn: String) -> Result<String, String> {
+async fn compile_sketch(kode: String, fqbn: String) -> Result<HasilCompile, String> {
     tauri::async_runtime::spawn_blocking(move || compile(&kode, &fqbn))
         .await
         .map_err(|e| e.to_string())?
 }
 
-fn compile(kode: &str, fqbn: &str) -> Result<String, String> {
+fn compile(kode: &str, fqbn: &str) -> Result<HasilCompile, String> {
     let unik = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_err(|e| e.to_string())?
@@ -36,33 +42,37 @@ fn compile(kode: &str, fqbn: &str) -> Result<String, String> {
         .output()
         .map_err(|e| format!("arduino-cli tidak bisa dijalankan: {e}"))
         .and_then(|o| {
+            // path folder sementara dibuang supaya pesan menyebut sketch.ino saja
+            let awalan = format!("{}{}", sketch.display(), std::path::MAIN_SEPARATOR);
+            let bersih = |b: &[u8]| String::from_utf8_lossy(b).replace(&awalan, "");
             if o.status.success() {
-                fs::read_to_string(keluaran.join("sketch.ino.hex")).map_err(|e| e.to_string())
+                let hex = fs::read_to_string(keluaran.join("sketch.ino.hex")).map_err(|e| e.to_string())?;
+                Ok(HasilCompile { hex, keluaran: bersih(&o.stdout) + &bersih(&o.stderr) })
             } else {
-                Err(String::from_utf8_lossy(&o.stderr).into_owned())
+                Err(bersih(&o.stderr))
             }
         });
     let _ = fs::remove_dir_all(&dasar);
     hasil
 }
 
-/// Hanya file proyek (.seproj) yang boleh dibaca dan ditulis.
-fn cek_proyek(lokasi: &str) -> Result<(), String> {
+/// Hanya file proyek (.seproj) dan sketch (.ino) yang boleh dibaca dan ditulis.
+fn cek_berkas(lokasi: &str) -> Result<(), String> {
     let cocok = std::path::Path::new(lokasi)
         .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("seproj"));
-    cocok.then_some(()).ok_or_else(|| "Bukan file .seproj".to_string())
+        .is_some_and(|e| e.eq_ignore_ascii_case("seproj") || e.eq_ignore_ascii_case("ino"));
+    cocok.then_some(()).ok_or_else(|| "Bukan file .seproj atau .ino".to_string())
 }
 
 #[tauri::command]
 fn baca_proyek(lokasi: String) -> Result<String, String> {
-    cek_proyek(&lokasi)?;
+    cek_berkas(&lokasi)?;
     fs::read_to_string(&lokasi).map_err(|e| format!("Gagal membuka: {e}"))
 }
 
 #[tauri::command]
 fn tulis_proyek(lokasi: String, isi: String) -> Result<(), String> {
-    cek_proyek(&lokasi)?;
+    cek_berkas(&lokasi)?;
     // tulis ke file sementara dulu supaya file lama tidak rusak bila gagal
     let sementara = format!("{lokasi}.tmp");
     fs::write(&sementara, isi)

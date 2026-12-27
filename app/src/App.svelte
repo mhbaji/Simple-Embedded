@@ -1,11 +1,13 @@
 <script>
   import uno from '../data/uno.json';
   import Kanvas from './Kanvas.svelte';
+  import Editor from './Editor.svelte';
   import { semuaKomponen, ambilKomponen } from './inti/registri.js';
-  import { rangkaianContoh, rangkaianKosong, tambahKomponen, ubahKomponen, hapusKomponen, hapusKabel } from './inti/rangkaian.js';
+  import { rangkaianContoh, rangkaianKosong, tambahKomponen, ubahKomponen, hapusKomponen, hapusKabel, gandakanKomponen } from './inti/rangkaian.js';
   import { keTeks, dariTeks } from './inti/proyek.js';
-  import { simpan, buka, bolehBuang } from './inti/berkas.js';
+  import { simpan, buka, bolehBuang, eksporIno, imporIno } from './inti/berkas.js';
   import { compile } from './inti/compile.js';
+  import { uraiPesan } from './inti/pesan.js';
   import { buatChip } from './inti/chip.js';
   import { buatPenghitung } from './inti/analog.js';
   import { periksa, gabungPuncak, puncakKosong } from './inti/aturan.js';
@@ -42,6 +44,12 @@ void loop() {
   let arusLed = $state.raw({});
   let rasio = $state(1);
   let kanvas;
+  let editor;
+  let keluaran = $state('');
+  let diagnostik = $state.raw([]);
+  // hasil compile terakhir, dipakai ulang selama kodenya sama
+  let terkompilasi = $state.raw(null);
+  let salinan = null;
 
   let berubah = $derived(keTeks({ kode, rangkaian }) !== tersimpan);
   let terpilih = $derived(pilihan?.jenis === 'komponen' ? rangkaian.komponen.find((k) => k.id === pilihan.id) : null);
@@ -106,7 +114,10 @@ void loop() {
   }
   function pakai(isi, asal) {
     berhenti();
-    kode = isi.kode;
+    editor.muat(isi.kode);
+    diagnostik = [];
+    keluaran = '';
+    galat = '';
     rangkaian = isi.rangkaian;
     riwayat = [];
     ulang = [];
@@ -136,16 +147,36 @@ void loop() {
       pakai({ kode: KODE_AWAL, rangkaian: rangkaianKosong() }, null);
     });
 
+  const ekspor = () =>
+    aman(async () => {
+      if (await eksporIno(kode)) status = 'Sketch diekspor.';
+    });
+  const impor = () =>
+    aman(async () => {
+      const teks = await imporIno();
+      if (teks === null) return;
+      // lewat editor biasa supaya bisa di-undo
+      editor.ganti(teks);
+      diagnostik = [];
+    });
+
   function tombol(e) {
-    const mengetik = ['TEXTAREA', 'INPUT', 'SELECT'].includes(e.target.tagName);
+    if (e.defaultPrevented) return; // sudah ditangani editor
+    const mengetik = ['INPUT', 'SELECT'].includes(e.target.tagName) || !!e.target.closest?.('.cm-editor');
     const k = e.key.toLowerCase();
     const ctrl = e.ctrlKey || e.metaKey;
     if (ctrl && k === 's') lakukanSimpan(e.shiftKey);
-    else if (ctrl && k === 'r') jalankan();
+    else if (ctrl && k === 'r') kompilasi();
+    else if (ctrl && k === 'u') jalankan();
     else if (mengetik) return;
     else if (ctrl && k === 'z' && !e.shiftKey) mundur();
     else if (ctrl && (k === 'y' || k === 'z')) maju();
-    else if (k === 'delete' || k === 'backspace') hapus();
+    else if (ctrl && k === 'c' && terpilih) salinan = terpilih;
+    else if (ctrl && k === 'v' && salinan) {
+      ubah(gandakanKomponen(rangkaian, salinan));
+      salinan = rangkaian.komponen.at(-1);
+      pilihan = { jenis: 'komponen', id: salinan.id };
+    } else if (k === 'delete' || k === 'backspace') hapus();
     else if (k === 'r' && !ctrl) putar();
     else if (k === 'escape') kanvas.batal();
     else return;
@@ -174,28 +205,55 @@ void loop() {
     kosongkanHasil();
   }
 
+  // Compile saja. Mengembalikan hex, atau null bila gagal.
+  async function bangun(sumber) {
+    galat = '';
+    keluaran = '';
+    diagnostik = [];
+    status = 'Compile...';
+    try {
+      const h = await compile(sumber, uno.fqbn);
+      terkompilasi = { kode: sumber, hex: h.hex };
+      keluaran = h.keluaran.trim();
+      diagnostik = uraiPesan(h.keluaran);
+      status = 'Compile berhasil.';
+      return h.hex;
+    } catch (e) {
+      galat = String(e.message ?? e);
+      diagnostik = uraiPesan(galat);
+      status = 'Compile gagal.';
+      return null;
+    }
+  }
+
+  async function kompilasi() {
+    if (sibuk) return;
+    sibuk = true;
+    await bangun(kode);
+    sibuk = false;
+  }
+
+  // "Unggah" ke board virtual: compile bila perlu, lalu jalankan dari awal.
   async function jalankan() {
     if (sibuk) return;
     berhenti();
     const nomor = putaran;
-    galat = '';
     sibuk = true;
+    const hex = terkompilasi?.kode === kode ? terkompilasi.hex : await bangun(kode);
+    if (nomor !== putaran) return;
+    sibuk = false;
+    if (!hex) return;
     try {
-      status = 'Compile...';
-      const hex = await compile(kode, uno.fqbn);
-      if (nomor !== putaran) return;
       chip = buatChip(hex, uno);
-      jalan = true;
-      status = 'Berjalan';
-      waktuLalu = performance.now();
-      bingkai = requestAnimationFrame(langkah);
     } catch (e) {
-      if (nomor !== putaran) return;
-      status = 'Gagal';
       galat = String(e.message ?? e);
-    } finally {
-      if (nomor === putaran) sibuk = false;
+      status = 'Gagal.';
+      return;
     }
+    jalan = true;
+    status = 'Berjalan';
+    waktuLalu = performance.now();
+    bingkai = requestAnimationFrame(langkah);
   }
 
   // Posisi komponen tidak memengaruhi listrik, jadi tidak masuk tanda.
@@ -243,18 +301,29 @@ void loop() {
 <main>
   <section>
     <div class="alat">
-      <button class="utama" onclick={jalankan} disabled={sibuk} title="Ctrl+R">Jalankan</button>
+      <button onclick={kompilasi} disabled={sibuk} title="Ctrl+R">Compile</button>
+      <button class="utama" onclick={jalankan} disabled={sibuk} title="Ctrl+U">Jalankan</button>
       <button onclick={berhenti} disabled={!jalan && !sibuk}>Berhenti</button>
       <button onclick={baru}>Baru</button>
       <button onclick={lakukanBuka}>Buka</button>
       <button onclick={() => lakukanSimpan()} title="Ctrl+S">Simpan</button>
+      <button onclick={impor}>Impor .ino</button>
+      <button onclick={ekspor}>Ekspor .ino</button>
     </div>
     <div class="info">
       {status}{#if jalan && rasio < 0.95} · {(rasio * 100).toFixed(0)}% waktu nyata{/if}
       · {lokasi ? lokasi.split(/[\\/]/).at(-1) : 'proyek baru'}{berubah ? ' (belum disimpan)' : ''}
+      {#if jalan && terkompilasi?.kode !== kode}<b> · kode berubah, tekan Jalankan lagi</b>{/if}
     </div>
-    <textarea bind:value={kode} spellcheck="false" aria-label="Kode sketch"></textarea>
-    {#if galat}<pre class="galat">{galat}</pre>{/if}
+    <Editor bind:this={editor} bind:kode {diagnostik} compile={kompilasi} unggah={jalankan} />
+    {#if diagnostik.length}
+      <div class="daftar">
+        {#each diagnostik as d}
+          <button class={d.jenis} onclick={() => editor.keBaris(d.baris, d.kolom)}>Baris {d.baris}: {d.pesan}</button>
+        {/each}
+      </div>
+    {/if}
+    {#if galat}<pre class="galat">{galat}</pre>{:else if keluaran}<pre class="keluaran">{keluaran}</pre>{/if}
   </section>
 
   <section>
@@ -294,7 +363,10 @@ void loop() {
   input { width: 90px; }
   .utama { background: #0f6e74; color: #fff; border: 0; border-radius: 6px; }
   .utama:disabled { opacity: 0.5; }
-  textarea { flex: 1; min-height: 0; font: 14px/1.5 Consolas, monospace; padding: 10px; resize: none; }
+  .daftar { display: flex; flex-direction: column; gap: 4px; max-height: 20%; overflow: auto; }
+  .daftar button { text-align: left; border: 0; border-radius: 4px; background: #fff1f1; color: #9b1c1c; }
+  .daftar button.warning { background: #fff8e1; color: #7a5b00; }
+  .keluaran { max-height: 18%; overflow: auto; background: #f4f4f5; padding: 8px; margin: 0; font-size: 12px; white-space: pre-wrap; }
   .galat { max-height: 30%; overflow: auto; background: #fff1f1; color: #9b1c1c; padding: 8px; margin: 0; white-space: pre-wrap; }
   .info { color: #6b6b70; font-size: 13px; margin: 0; }
   .arus { margin-right: 14px; }

@@ -28,6 +28,13 @@ export function tambahKomponen(r, jenis, x, y) {
   return { ...r, komponen: [...r.komponen, baru] };
 }
 
+// Salinan komponen (beserta nilainya) dengan id baru, digeser sedikit.
+export function gandakanKomponen(r, asal) {
+  const dasar = tambahKomponen(r, asal.jenis, asal.x + 20, asal.y + 40);
+  const baru = dasar.komponen.at(-1);
+  return ubahKomponen(dasar, baru.id, { putar: asal.putar, nilai: { ...asal.nilai } });
+}
+
 export function ubahKomponen(r, id, ubahan) {
   return { ...r, komponen: r.komponen.map((k) => (k.id === id ? { ...k, ...ubahan } : k)) };
 }
