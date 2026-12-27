@@ -1,14 +1,17 @@
 <script>
   import uno from '../data/uno.json';
-  import led from '../data/led-merah.json';
+  import Kanvas from './Kanvas.svelte';
+  import { semuaKomponen, ambilKomponen } from './inti/registri.js';
+  import { rangkaianContoh, rangkaianKosong, tambahKomponen, ubahKomponen, hapusKomponen, hapusKabel } from './inti/rangkaian.js';
+  import { keTeks, dariTeks } from './inti/proyek.js';
+  import { simpan, buka, bolehBuang } from './inti/berkas.js';
   import { compile } from './inti/compile.js';
   import { buatChip } from './inti/chip.js';
   import { buatPenghitung } from './inti/analog.js';
-  import { periksa } from './inti/aturan.js';
+  import { periksa, gabungPuncak, puncakKosong } from './inti/aturan.js';
 
-  const arus = buatPenghitung(uno, led);
-
-  let kode = $state(`const int LED = 13;
+  const hitung = buatPenghitung(uno);
+  const KODE_AWAL = `const int LED = 13;
 
 void setup() {
   pinMode(LED, OUTPUT);
@@ -20,39 +23,159 @@ void loop() {
   digitalWrite(LED, LOW);
   delay(500);
 }
-`);
-  let nomorPin = $state(13);
-  let ohm = $state(220);
+`;
+
+  let kode = $state(KODE_AWAL);
+  let rangkaian = $state.raw(rangkaianContoh());
+  let pilihan = $state(null);
+  let riwayat = $state.raw([]);
+  let ulang = $state.raw([]);
+  let lokasi = $state(null);
+  let tersimpan = $state(keTeks({ kode: KODE_AWAL, rangkaian: rangkaianContoh() }));
+
   let status = $state('Siap. Tekan Jalankan.');
   let galat = $state('');
   let sibuk = $state(false);
   let jalan = $state(false);
-  let terang = $state(0);
-  let arusSekarang = $state(0);
-  let peringatan = $state([]);
+  let terang = $state.raw({});
+  let peringatan = $state.raw([]);
+  let arusLed = $state.raw({});
   let rasio = $state(1);
+  let kanvas;
 
-  let pin = $derived(uno.pin.find((p) => p.nomor === nomorPin));
-  let merahLed = $derived(peringatan.some((p) => p.target === 'led'));
-  let merahPin = $derived(peringatan.some((p) => p.target === 'pin'));
+  let berubah = $derived(keTeks({ kode, rangkaian }) !== tersimpan);
+  let terpilih = $derived(pilihan?.jenis === 'komponen' ? rangkaian.komponen.find((k) => k.id === pilihan.id) : null);
 
+  // --- edit rangkaian, undo dan redo ---
+  function catat() {
+    riwayat = [...riwayat.slice(-99), rangkaian];
+    ulang = [];
+  }
+  function ubah(baru, dicatat = true) {
+    if (baru === rangkaian) return;
+    if (dicatat) catat();
+    rangkaian = baru;
+  }
+  function mundur() {
+    if (!riwayat.length) return;
+    ulang = [...ulang, rangkaian];
+    rangkaian = riwayat.at(-1);
+    riwayat = riwayat.slice(0, -1);
+    pilihan = null;
+    kanvas.batal();
+  }
+  function maju() {
+    if (!ulang.length) return;
+    riwayat = [...riwayat, rangkaian];
+    rangkaian = ulang.at(-1);
+    ulang = ulang.slice(0, -1);
+    pilihan = null;
+    kanvas.batal();
+  }
+  function tambah(jenis) {
+    const n = rangkaian.komponen.length;
+    ubah(tambahKomponen(rangkaian, jenis, 250 + (n % 3) * 120, 130 + (Math.floor(n / 3) % 4) * 70));
+    pilihan = { jenis: 'komponen', id: rangkaian.komponen.at(-1).id };
+  }
+  function hapus() {
+    if (!pilihan) return;
+    ubah(pilihan.jenis === 'kabel' ? hapusKabel(rangkaian, pilihan.id) : hapusKomponen(rangkaian, pilihan.id));
+    pilihan = null;
+    kanvas.batal();
+  }
+  function putar() {
+    if (terpilih) ubah(ubahKomponen(rangkaian, terpilih.id, { putar: (terpilih.putar + 90) % 360 }));
+  }
+  function aturOhm(e) {
+    const ohm = Number(e.target.value);
+    if (e.target.value === '' || !(ohm >= 0)) {
+      e.target.value = terpilih.nilai.ohm;
+      return;
+    }
+    ubah(ubahKomponen(rangkaian, terpilih.id, { nilai: { ...terpilih.nilai, ohm } }));
+  }
+
+  // --- proyek ---
+  async function aman(aksi) {
+    galat = '';
+    try {
+      await aksi();
+    } catch (e) {
+      galat = String(e.message ?? e);
+    }
+  }
+  function pakai(isi, asal) {
+    berhenti();
+    kode = isi.kode;
+    rangkaian = isi.rangkaian;
+    riwayat = [];
+    ulang = [];
+    pilihan = null;
+    kanvas.batal();
+    lokasi = asal;
+    tersimpan = keTeks(isi);
+  }
+  const lakukanSimpan = (sebagai = false) =>
+    aman(async () => {
+      const teks = keTeks({ kode, rangkaian });
+      const tujuan = await simpan(teks, sebagai ? null : lokasi);
+      if (!tujuan) return;
+      lokasi = tujuan;
+      tersimpan = teks;
+      status = 'Tersimpan.';
+    });
+  const lakukanBuka = () =>
+    aman(async () => {
+      if (berubah && !(await bolehBuang())) return;
+      const f = await buka();
+      if (f) pakai(dariTeks(f.teks), f.lokasi);
+    });
+  const baru = () =>
+    aman(async () => {
+      if (berubah && !(await bolehBuang())) return;
+      pakai({ kode: KODE_AWAL, rangkaian: rangkaianKosong() }, null);
+    });
+
+  function tombol(e) {
+    const mengetik = ['TEXTAREA', 'INPUT', 'SELECT'].includes(e.target.tagName);
+    const k = e.key.toLowerCase();
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && k === 's') lakukanSimpan(e.shiftKey);
+    else if (ctrl && k === 'r') jalankan();
+    else if (mengetik) return;
+    else if (ctrl && k === 'z' && !e.shiftKey) mundur();
+    else if (ctrl && (k === 'y' || k === 'z')) maju();
+    else if (k === 'delete' || k === 'backspace') hapus();
+    else if (k === 'r' && !ctrl) putar();
+    else if (k === 'escape') kanvas.batal();
+    else return;
+    e.preventDefault();
+  }
+
+  // --- simulasi ---
   let chip, bingkai, waktuLalu;
-  // Arus tertinggi untuk nilai resistor saat ini, supaya peringatan tidak ikut berkedip.
-  let puncakTerlihat = 0;
-  let ohmPuncak;
   let putaran = 0;
+  // Arus tertinggi sejak rangkaian terakhir berubah, supaya peringatan tidak ikut berkedip.
+  let puncak = puncakKosong();
+  let dihitungUntuk;
 
+  function kosongkanHasil() {
+    terang = {};
+    arusLed = {};
+    peringatan = [];
+    puncak = puncakKosong();
+    dihitungUntuk = null;
+  }
   function berhenti() {
     putaran++;
     cancelAnimationFrame(bingkai);
     jalan = false;
-    terang = 0;
-    arusSekarang = 0;
-    peringatan = [];
-    puncakTerlihat = 0;
+    sibuk = false;
+    kosongkanHasil();
   }
 
   async function jalankan() {
+    if (sibuk) return;
     berhenti();
     const nomor = putaran;
     galat = '';
@@ -61,47 +184,49 @@ void loop() {
       status = 'Compile...';
       const hex = await compile(kode, uno.fqbn);
       if (nomor !== putaran) return;
-      status = 'Menyiapkan simulasi...';
-      await arus('tinggi', ohm);
-      chip = buatChip(hex, uno, pin);
+      chip = buatChip(hex, uno);
       jalan = true;
       status = 'Berjalan';
       waktuLalu = performance.now();
       bingkai = requestAnimationFrame(langkah);
     } catch (e) {
+      if (nomor !== putaran) return;
       status = 'Gagal';
       galat = String(e.message ?? e);
     } finally {
-      sibuk = false;
+      if (nomor === putaran) sibuk = false;
     }
   }
+
+  // Posisi komponen tidak memengaruhi listrik, jadi tidak masuk tanda.
+  const tandaListrik = (r) => JSON.stringify([r.komponen.map((k) => [k.id, k.jenis, k.nilai]), r.kabel]);
 
   async function langkah(waktu) {
     const nomor = putaran;
     try {
-      const dt = Math.min(Math.max(waktu - waktuLalu, 0), 50);
-      rasio = waktu - waktuLalu > 0 ? dt / (waktu - waktuLalu) : 1;
+      const jeda = waktu - waktuLalu;
+      const dt = Math.min(Math.max(jeda, 0), 50);
+      rasio = jeda > 0 ? dt / jeda : 1;
       waktuLalu = waktu;
       if (dt > 0) {
-        const porsi = chip.jalankan(Math.round((dt / 1000) * uno.clockHz));
-        let rata = 0;
-        const nilai = ohm;
-        if (nilai !== ohmPuncak) {
-          ohmPuncak = nilai;
-          puncakTerlihat = 0;
+        const r = rangkaian;
+        const tanda = tandaListrik(r);
+        const rata = {};
+        let baruPuncak = puncakKosong();
+        for (const { porsi, keadaan } of chip.jalankan(Math.round((dt / 1000) * uno.clockHz))) {
+          const h = await hitung(r, keadaan);
+          if (nomor !== putaran) return;
+          for (const [id, mA] of Object.entries(h.led)) rata[id] = (rata[id] ?? 0) + Math.max(mA, 0) * porsi;
+          baruPuncak = gabungPuncak(baruPuncak, h);
         }
-        let puncak = 0;
-        for (const [keadaan, bagian] of Object.entries(porsi)) {
-          if (bagian <= 0) continue;
-          const i = await arus(keadaan, nilai);
-          rata += i * bagian;
-          puncak = Math.max(puncak, i);
+        if (tanda !== dihitungUntuk) {
+          dihitungUntuk = tanda;
+          puncak = puncakKosong();
         }
-        if (nomor !== putaran) return;
-        arusSekarang = rata;
-        terang = Math.min(rata / 12, 1);
-        puncakTerlihat = Math.max(puncakTerlihat, puncak);
-        peringatan = periksa({ board: uno, led, pin, arusPuncakmA: puncakTerlihat });
+        puncak = gabungPuncak(puncak, baruPuncak);
+        arusLed = rata;
+        terang = Object.fromEntries(Object.entries(rata).map(([id, mA]) => [id, Math.min(mA / 12, 1)]));
+        peringatan = periksa({ board: uno, rangkaian: r, puncak });
       }
       bingkai = requestAnimationFrame(langkah);
     } catch (e) {
@@ -113,77 +238,65 @@ void loop() {
   }
 </script>
 
+<svelte:window onkeydown={tombol} />
+
 <main>
-  <section class="kiri">
+  <section>
     <div class="alat">
-      <button class="utama" onclick={jalankan} disabled={sibuk}>Jalankan</button>
-      <button onclick={berhenti} disabled={!jalan}>Berhenti</button>
-      <span>{status}{#if jalan && rasio < 0.95} · {(rasio * 100).toFixed(0)}% waktu nyata{/if}</span>
+      <button class="utama" onclick={jalankan} disabled={sibuk} title="Ctrl+R">Jalankan</button>
+      <button onclick={berhenti} disabled={!jalan && !sibuk}>Berhenti</button>
+      <button onclick={baru}>Baru</button>
+      <button onclick={lakukanBuka}>Buka</button>
+      <button onclick={() => lakukanSimpan()} title="Ctrl+S">Simpan</button>
+    </div>
+    <div class="info">
+      {status}{#if jalan && rasio < 0.95} · {(rasio * 100).toFixed(0)}% waktu nyata{/if}
+      · {lokasi ? lokasi.split(/[\\/]/).at(-1) : 'proyek baru'}{berubah ? ' (belum disimpan)' : ''}
     </div>
     <textarea bind:value={kode} spellcheck="false" aria-label="Kode sketch"></textarea>
     {#if galat}<pre class="galat">{galat}</pre>{/if}
   </section>
 
-  <section class="kanan">
+  <section>
     <div class="alat">
-      <label>Pin
-        <select bind:value={nomorPin} onchange={berhenti}>
-          {#each uno.pin as p}<option value={p.nomor}>{p.nama}</option>{/each}
-        </select>
-      </label>
-      <label>Resistor
-        <select bind:value={ohm}>
-          <option value={0}>Tanpa resistor</option>
-          <option value={100}>100 Ω</option>
-          <option value={220}>220 Ω</option>
-          <option value={1000}>1 kΩ</option>
-          <option value={10000}>10 kΩ</option>
-        </select>
-      </label>
+      {#each semuaKomponen() as k}<button onclick={() => tambah(k.id)}>+ {k.nama}</button>{/each}
+      <button onclick={mundur} disabled={!riwayat.length} title="Ctrl+Z">Undo</button>
+      <button onclick={maju} disabled={!ulang.length} title="Ctrl+Y">Redo</button>
+      <button onclick={putar} disabled={!terpilih} title="R">Putar</button>
+      <button onclick={hapus} disabled={!pilihan} title="Delete">Hapus</button>
+      {#if terpilih?.jenis === 'resistor'}
+        <label>{terpilih.id}
+          <input type="number" min="0" step="10" value={terpilih.nilai.ohm} onchange={aturOhm} /> Ω
+        </label>
+      {/if}
     </div>
 
-    <svg viewBox="0 0 440 220" role="img" aria-label="Rangkaian LED">
-      <rect x="10" y="30" width="130" height="160" rx="8" fill="#0f6e74" />
-      <text x="75" y="62" text-anchor="middle" fill="#fff" font-weight="bold">{uno.nama}</text>
-      <text x="130" y="104" text-anchor="end" fill="#fff">{pin.nama}</text>
-      <text x="130" y="174" text-anchor="end" fill="#fff">GND</text>
-      <circle cx="140" cy="100" r="6" fill={merahPin ? '#e11d2e' : '#f4c542'} />
-      <circle cx="140" cy="170" r="6" fill="#444" />
+    <Kanvas bind:this={kanvas} {rangkaian} bind:pilihan {terang} {peringatan} {ubah} mulaiGeser={catat} />
 
-      <path d="M146 100 H200 M270 100 H340 V118" class="kabel" />
-      <path d="M340 156 V170 H146" class="kabel" />
-
-      {#if ohm > 0}
-        <rect x="200" y="88" width="70" height="24" rx="6" fill="#d9b98a" stroke="#6b5434" />
-        <text x="235" y="78" text-anchor="middle">R1 {ohm >= 1000 ? `${ohm / 1000} kΩ` : `${ohm} Ω`}</text>
-      {:else}
-        <path d="M200 100 H270" class="kabel" />
-      {/if}
-
-      <circle cx="340" cy="137" r="34" fill="#ff3b30" opacity={terang * 0.35} />
-      <circle cx="340" cy="137" r="19" fill="#ff3b30" fill-opacity={0.18 + terang * 0.82}
-        stroke={merahLed ? '#e11d2e' : '#7a1f1a'} stroke-width={merahLed ? 5 : 2} />
-      <text x="382" y="142">D1</text>
-    </svg>
-
-    <p>Arus LED: <b>{arusSekarang.toFixed(1)} mA</b></p>
+    {#if jalan}
+      <div class="info">
+        {#each rangkaian.komponen.filter((k) => ambilKomponen(k.jenis).arusAmanmA) as k}
+          <span class="arus">Arus {k.id}: <b>{(arusLed[k.id] ?? 0).toFixed(1)} mA</b></span>
+        {/each}
+      </div>
+    {/if}
     {#each peringatan as p}<p class="peringatan">{p.pesan}</p>{/each}
-    <p class="catatan">Nomor pin di kode harus sama dengan pin yang dipilih.</p>
+    <p class="info">Klik satu titik, lalu titik lain untuk memasang kabel. Geser komponen untuk memindahkan.</p>
   </section>
 </main>
 
 <style>
   :global(body) { margin: 0; font-family: system-ui, sans-serif; color: #1c1c1e; background: #f4f4f5; }
-  main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px; height: 100vh; box-sizing: border-box; }
-  section { display: flex; flex-direction: column; gap: 10px; min-height: 0; background: #fff; border-radius: 10px; padding: 12px; }
-  .alat { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  button, select { font: inherit; padding: 6px 12px; }
+  main { display: grid; grid-template-columns: minmax(300px, 2fr) 3fr; gap: 12px; padding: 12px; height: 100vh; box-sizing: border-box; }
+  section { display: flex; flex-direction: column; gap: 8px; min-height: 0; min-width: 0; background: #fff; border-radius: 10px; padding: 12px; }
+  .alat { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  button, input { font: inherit; padding: 5px 10px; }
+  input { width: 90px; }
   .utama { background: #0f6e74; color: #fff; border: 0; border-radius: 6px; }
   .utama:disabled { opacity: 0.5; }
-  textarea { flex: 1; font: 14px/1.5 Consolas, monospace; padding: 10px; resize: none; }
+  textarea { flex: 1; min-height: 0; font: 14px/1.5 Consolas, monospace; padding: 10px; resize: none; }
   .galat { max-height: 30%; overflow: auto; background: #fff1f1; color: #9b1c1c; padding: 8px; margin: 0; white-space: pre-wrap; }
-  svg { width: 100%; max-height: 320px; }
-  .kabel { fill: none; stroke: #222; stroke-width: 3; }
-  .peringatan { background: #e11d2e; color: #fff; border-radius: 6px; padding: 8px 12px; margin: 0; }
-  .catatan { color: #6b6b70; font-size: 13px; }
+  .info { color: #6b6b70; font-size: 13px; margin: 0; }
+  .arus { margin-right: 14px; }
+  .peringatan { background: #e11d2e; color: #fff; border-radius: 6px; padding: 6px 12px; margin: 0; }
 </style>

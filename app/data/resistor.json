@@ -1,0 +1,9 @@
+{
+  "id": "resistor",
+  "nama": "Resistor",
+  "awalan": "R",
+  "lebar": 80,
+  "tinggi": 20,
+  "nilaiBawaan": { "ohm": 220 },
+  "pin": [ { "nama": "1", "x": 0, "y": 10 }, { "nama": "2", "x": 80, "y": 10 } ]
+}

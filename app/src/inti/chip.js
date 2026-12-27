@@ -5,7 +5,9 @@ import {
 } from 'avr8js';
 import { bacaHex } from './hex.js';
 
-export function buatChip(hex, board, pin) {
+const HURUF = { [PinState.High]: 'tinggi', [PinState.Low]: 'rendah', [PinState.InputPullUp]: 'pullup' };
+
+export function buatChip(hex, board) {
   const bytes = bacaHex(hex);
   const cpu = new CPU(new Uint16Array(bytes.buffer));
   const port = {
@@ -16,30 +18,24 @@ export function buatChip(hex, board, pin) {
   for (const cfg of [timer0Config, timer1Config, timer2Config]) new AVRTimer(cpu, cfg);
   new AVRUSART(cpu, usart0Config, board.clockHz);
 
-  const keadaanPin = () => {
-    switch (port[pin.port].pinState(pin.bit)) {
-      case PinState.High: return 'tinggi';
-      case PinState.Low: return 'rendah';
-      case PinState.InputPullUp: return 'pullup';
-      default: return 'lepas';
-    }
-  };
+  const baca = () => board.pin.map((p) => HURUF[port[p.port].pinState(p.bit)] ?? 'lepas').join(',');
 
-  let keadaan = keadaanPin();
+  let sekarang = baca();
   let sejak = 0;
-  const lama = { tinggi: 0, rendah: 0, pullup: 0, lepas: 0 };
+  let lama = new Map();
   const catat = () => {
-    lama[keadaan] += cpu.cycles - sejak;
+    lama.set(sekarang, (lama.get(sekarang) ?? 0) + cpu.cycles - sejak);
     sejak = cpu.cycles;
-    keadaan = keadaanPin();
+    sekarang = baca();
   };
-  port[pin.port].addListener(catat);
+  port.B.addListener(catat);
+  port.D.addListener(catat);
 
   return {
-    // Jalankan sejumlah siklus, hasilnya porsi waktu pin di tiap keadaan (0..1).
+    // Jalankan sejumlah siklus. Hasil: daftar gabungan keadaan pin beserta porsi waktunya (0..1).
     jalankan(siklus) {
       const mulai = cpu.cycles;
-      for (const k in lama) lama[k] = 0;
+      lama = new Map();
       sejak = mulai;
       const akhir = mulai + siklus;
       while (cpu.cycles < akhir) {
@@ -48,8 +44,12 @@ export function buatChip(hex, board, pin) {
       }
       catat();
       const total = cpu.cycles - mulai;
-      return Object.fromEntries(Object.entries(lama).map(([k, v]) => [k, v / total]));
+      return [...lama]
+        .filter(([, n]) => n > 0)
+        .map(([teks, n]) => {
+          const nilai = teks.split(',');
+          return { porsi: n / total, keadaan: Object.fromEntries(board.pin.map((p, i) => [p.nama, nilai[i]])) };
+        });
     },
-    get keadaan() { return keadaanPin(); },
   };
 }

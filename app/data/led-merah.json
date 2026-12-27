@@ -1,7 +1,12 @@
 {
   "id": "led-merah",
-  "nama": "LED merah 5 mm",
+  "nama": "LED merah",
+  "awalan": "LED",
+  "lebar": 60,
+  "tinggi": 40,
+  "nilaiBawaan": {},
   "spice": ".model LEDMERAH D(IS=1e-18 N=2 RS=10)",
+  "model": "LEDMERAH",
   "arusAmanmA": 20,
-  "pin": [ { "nama": "A", "nomor": 1 }, { "nama": "K", "nomor": 2 } ]
+  "pin": [ { "nama": "A", "x": 0, "y": 20 }, { "nama": "K", "x": 60, "y": 20 } ]
 }

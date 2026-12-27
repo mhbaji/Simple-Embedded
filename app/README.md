@@ -1,4 +1,4 @@
-# Kode aplikasi (langkah 1.0: prototipe)
+# Kode aplikasi (langkah 1.1: kanvas)
 
 Tauri 2 + Svelte + avr8js + ngspice (WASM), compile memakai arduino-cli.
 
@@ -10,11 +10,15 @@ Tauri 2 + Svelte + avr8js + ngspice (WASM), compile memakai arduino-cli.
 Pertama kali perlu beberapa menit (compile Rust). Uji otomatis: `npm test`.
 
 ## Isi
-- src/inti/  : chip (avr8js), analog (ngspice), aturan peringatan, compile
-- src-tauri/ : sisi desktop (menjalankan arduino-cli)
+- src/inti/  : registri komponen, rangkaian, netlist + ngspice, chip (avr8js), aturan peringatan, proyek
+- src/Kanvas.svelte : gambar dan edit rangkaian
+- src-tauri/ : sisi desktop (arduino-cli, baca/tulis file .seproj, dialog)
 - data/      : data board dan komponen (dipakai ulang GawePCB)
-- uji/       : uji otomatis; blink-d13.hex = hasil compile sketch blink untuk pin 13
+- uji/       : uji otomatis
 - addons/    : add-on (antarmukanya di konsep/antarmuka-addon.md)
 
-## Batasan prototipe
-Satu rangkaian tetap: pin Uno, resistor, LED, GND. Belum ada kanvas, serial monitor, atau library tambahan.
+## Pintasan
+Ctrl+R jalankan, Ctrl+S simpan, Ctrl+Z/Y undo/redo, R putar, Delete hapus, Esc batal kabel.
+
+## Belum ada
+Breadboard, autosave, peringatan sebelum menutup aplikasi, komponen selain resistor dan LED.

@@ -46,9 +46,34 @@ fn compile(kode: &str, fqbn: &str) -> Result<String, String> {
     hasil
 }
 
+/// Hanya file proyek (.seproj) yang boleh dibaca dan ditulis.
+fn cek_proyek(lokasi: &str) -> Result<(), String> {
+    let cocok = std::path::Path::new(lokasi)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("seproj"));
+    cocok.then_some(()).ok_or_else(|| "Bukan file .seproj".to_string())
+}
+
+#[tauri::command]
+fn baca_proyek(lokasi: String) -> Result<String, String> {
+    cek_proyek(&lokasi)?;
+    fs::read_to_string(&lokasi).map_err(|e| format!("Gagal membuka: {e}"))
+}
+
+#[tauri::command]
+fn tulis_proyek(lokasi: String, isi: String) -> Result<(), String> {
+    cek_proyek(&lokasi)?;
+    // tulis ke file sementara dulu supaya file lama tidak rusak bila gagal
+    let sementara = format!("{lokasi}.tmp");
+    fs::write(&sementara, isi)
+        .and_then(|_| fs::rename(&sementara, &lokasi))
+        .map_err(|e| format!("Gagal menyimpan: {e}"))
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![compile_sketch])
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![compile_sketch, baca_proyek, tulis_proyek])
         .run(tauri::generate_context!())
         .expect("gagal menjalankan aplikasi");
 }
