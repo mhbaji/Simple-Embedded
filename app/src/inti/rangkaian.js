@@ -1,8 +1,12 @@
 // Isi rangkaian: komponen dan kabel. Semua fungsi mengembalikan salinan baru.
 import { ambilKomponen } from './registri.js';
 
-export const PIN_BOARD = ['D13', 'D12', 'D11', 'D10', 'D9', 'D8', 'D7', 'D6', 'D5', 'D4', 'D3', 'D2', '5V', 'GND'];
-export const BOARD = { id: 'uno', x: 30, y: 30, lebar: 130, tinggi: 22 * PIN_BOARD.length + 50 };
+export const PIN_BOARD = [
+  'D13', 'D12', 'D11', 'D10', 'D9', 'D8', 'D7', 'D6', 'D5', 'D4', 'D3', 'D2', 'D1', 'D0',
+  'A0', 'A1', 'A2', 'A3', 'A4', 'A5', '5V', 'GND',
+];
+const JARAK_PIN = 16;
+export const BOARD = { id: 'uno', x: 30, y: 16, lebar: 130, tinggi: JARAK_PIN * PIN_BOARD.length + 40 };
 
 export const rangkaianKosong = () => ({ komponen: [], kabel: [] });
 
@@ -58,7 +62,7 @@ export const hapusKabel = (r, i) => ({ ...r, kabel: r.kabel.filter((_, n) => n !
 
 export function posisiPin(r, ref) {
   if (ref.k === 'uno') {
-    return { x: BOARD.x + BOARD.lebar, y: BOARD.y + 45 + 22 * PIN_BOARD.indexOf(ref.p) };
+    return { x: BOARD.x + BOARD.lebar, y: BOARD.y + 36 + JARAK_PIN * PIN_BOARD.indexOf(ref.p) };
   }
   const k = r.komponen.find((c) => c.id === ref.k);
   const def = ambilKomponen(k.jenis);

@@ -140,5 +140,5 @@
   .komponen { cursor: grab; }
   .bingkai { fill: none; stroke: #2563eb; stroke-dasharray: 4 3; }
   .pin { cursor: crosshair; }
-  .nama { font-size: 13px; pointer-events: none; }
+  .nama { font-size: 12px; pointer-events: none; }
 </style>

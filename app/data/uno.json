@@ -9,17 +9,138 @@
   "arusAmanPinmA": 20,
   "arusMaksPinmA": 40,
   "pin": [
-    { "nama": "D2", "nomor": 2, "port": "D", "bit": 2 },
-    { "nama": "D3", "nomor": 3, "port": "D", "bit": 3 },
-    { "nama": "D4", "nomor": 4, "port": "D", "bit": 4 },
-    { "nama": "D5", "nomor": 5, "port": "D", "bit": 5 },
-    { "nama": "D6", "nomor": 6, "port": "D", "bit": 6 },
-    { "nama": "D7", "nomor": 7, "port": "D", "bit": 7 },
-    { "nama": "D8", "nomor": 8, "port": "B", "bit": 0 },
-    { "nama": "D9", "nomor": 9, "port": "B", "bit": 1 },
-    { "nama": "D10", "nomor": 10, "port": "B", "bit": 2 },
-    { "nama": "D11", "nomor": 11, "port": "B", "bit": 3 },
-    { "nama": "D12", "nomor": 12, "port": "B", "bit": 4 },
-    { "nama": "D13", "nomor": 13, "port": "B", "bit": 5 }
-  ]
+    {
+      "nama": "D0",
+      "nomor": 0,
+      "port": "D",
+      "bit": 0
+    },
+    {
+      "nama": "D1",
+      "nomor": 1,
+      "port": "D",
+      "bit": 1
+    },
+    {
+      "nama": "D2",
+      "nomor": 2,
+      "port": "D",
+      "bit": 2
+    },
+    {
+      "nama": "D3",
+      "nomor": 3,
+      "port": "D",
+      "bit": 3
+    },
+    {
+      "nama": "D4",
+      "nomor": 4,
+      "port": "D",
+      "bit": 4
+    },
+    {
+      "nama": "D5",
+      "nomor": 5,
+      "port": "D",
+      "bit": 5
+    },
+    {
+      "nama": "D6",
+      "nomor": 6,
+      "port": "D",
+      "bit": 6
+    },
+    {
+      "nama": "D7",
+      "nomor": 7,
+      "port": "D",
+      "bit": 7
+    },
+    {
+      "nama": "D8",
+      "nomor": 8,
+      "port": "B",
+      "bit": 0
+    },
+    {
+      "nama": "D9",
+      "nomor": 9,
+      "port": "B",
+      "bit": 1
+    },
+    {
+      "nama": "D10",
+      "nomor": 10,
+      "port": "B",
+      "bit": 2
+    },
+    {
+      "nama": "D11",
+      "nomor": 11,
+      "port": "B",
+      "bit": 3
+    },
+    {
+      "nama": "D12",
+      "nomor": 12,
+      "port": "B",
+      "bit": 4
+    },
+    {
+      "nama": "D13",
+      "nomor": 13,
+      "port": "B",
+      "bit": 5
+    },
+    {
+      "nama": "A0",
+      "nomor": 14,
+      "port": "C",
+      "bit": 0,
+      "analog": 0
+    },
+    {
+      "nama": "A1",
+      "nomor": 15,
+      "port": "C",
+      "bit": 1,
+      "analog": 1
+    },
+    {
+      "nama": "A2",
+      "nomor": 16,
+      "port": "C",
+      "bit": 2,
+      "analog": 2
+    },
+    {
+      "nama": "A3",
+      "nomor": 17,
+      "port": "C",
+      "bit": 3,
+      "analog": 3
+    },
+    {
+      "nama": "A4",
+      "nomor": 18,
+      "port": "C",
+      "bit": 4,
+      "analog": 4
+    },
+    {
+      "nama": "A5",
+      "nomor": 19,
+      "port": "C",
+      "bit": 5,
+      "analog": 5
+    }
+  ],
+  "arusMaksTotalmA": 200,
+  "batasRendah": 1.5,
+  "batasTinggi": 3.0,
+  "pinKhusus": {
+    "D0": "D0 adalah RX. Dipakai Serial dan upload sketch, sambungan di sini bisa mengganggu keduanya.",
+    "D1": "D1 adalah TX. Dipakai Serial dan upload sketch, sambungan di sini bisa mengganggu keduanya."
+  }
 }

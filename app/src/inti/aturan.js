@@ -19,6 +19,10 @@ export function periksa({ board, rangkaian, puncak }) {
       daftar.push({ target: pin, pesan: `Arus pin ${pin} ${mA.toFixed(0)} mA, di atas batas aman ${board.arusAmanPinmA} mA.` });
     }
   }
+  const total = Object.values(puncak.pin).reduce((a, b) => a + b, 0);
+  if (total > board.arusMaksTotalmA) {
+    daftar.push({ target: 'chip', pesan: `Total arus semua pin ${total.toFixed(0)} mA, maksimum chip ${board.arusMaksTotalmA} mA.` });
+  }
   if (puncak.daya > ARUS_MAKS_DAYA_MA) {
     daftar.push({ target: '5V', pesan: `Arus dari pin 5V ${puncak.daya.toFixed(0)} mA. Kemungkinan 5V terhubung singkat ke GND.` });
   }
@@ -35,3 +39,15 @@ export function gabungPuncak(a, b) {
 }
 
 export const puncakKosong = () => ({ led: {}, pin: {}, daya: 0 });
+
+// Bukan bahaya, hanya pemberitahuan.
+export function catatan({ board, rangkaian, mengambang = [] }) {
+  const dipakai = new Set(rangkaian.kabel.flatMap((w) => [w.dari, w.ke]).filter((r) => r.k === 'uno').map((r) => r.p));
+  const daftar = Object.entries(board.pinKhusus).filter(([p]) => dipakai.has(p)).map(([p, pesan]) => ({ target: p, pesan }));
+  for (const p of mengambang) {
+    if (dipakai.has(p)) {
+      daftar.push({ target: p, pesan: `${p} mengambang: nilainya berubah-ubah. Pasang resistor pull-up atau pull-down, atau pakai INPUT_PULLUP.` });
+    }
+  }
+  return daftar;
+}

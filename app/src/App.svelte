@@ -8,9 +8,9 @@
   import { simpan, buka, bolehBuang, eksporIno, imporIno } from './inti/berkas.js';
   import { compile } from './inti/compile.js';
   import { uraiPesan } from './inti/pesan.js';
-  import { buatChip } from './inti/chip.js';
+  import { buatSimulasi } from './inti/simulasi.js';
   import { buatPenghitung } from './inti/analog.js';
-  import { periksa, gabungPuncak, puncakKosong } from './inti/aturan.js';
+  import { periksa, gabungPuncak, puncakKosong, catatan } from './inti/aturan.js';
 
   const hitung = buatPenghitung(uno);
   const KODE_AWAL = `const int LED = 13;
@@ -184,7 +184,10 @@ void loop() {
   }
 
   // --- simulasi ---
-  let chip, bingkai, waktuLalu;
+  let arusPin = $state.raw({});
+  let pemberitahuan = $state.raw([]);
+
+  let sim, bingkai, waktuLalu;
   let putaran = 0;
   // Arus tertinggi sejak rangkaian terakhir berubah, supaya peringatan tidak ikut berkedip.
   let puncak = puncakKosong();
@@ -194,6 +197,8 @@ void loop() {
     terang = {};
     arusLed = {};
     peringatan = [];
+    arusPin = {};
+    pemberitahuan = [];
     puncak = puncakKosong();
     dihitungUntuk = null;
   }
@@ -244,7 +249,7 @@ void loop() {
     sibuk = false;
     if (!hex) return;
     try {
-      chip = buatChip(hex, uno);
+      sim = buatSimulasi({ hex, board: uno, hitung });
     } catch (e) {
       galat = String(e.message ?? e);
       status = 'Gagal.';
@@ -269,22 +274,18 @@ void loop() {
       if (dt > 0) {
         const r = rangkaian;
         const tanda = tandaListrik(r);
-        const rata = {};
-        let baruPuncak = puncakKosong();
-        for (const { porsi, keadaan } of chip.jalankan(Math.round((dt / 1000) * uno.clockHz))) {
-          const h = await hitung(r, keadaan);
-          if (nomor !== putaran) return;
-          for (const [id, mA] of Object.entries(h.led)) rata[id] = (rata[id] ?? 0) + Math.max(mA, 0) * porsi;
-          baruPuncak = gabungPuncak(baruPuncak, h);
-        }
+        const h = await sim.jalankan(r, tanda, Math.round((dt / 1000) * uno.clockHz));
+        if (nomor !== putaran) return;
         if (tanda !== dihitungUntuk) {
           dihitungUntuk = tanda;
           puncak = puncakKosong();
         }
-        puncak = gabungPuncak(puncak, baruPuncak);
-        arusLed = rata;
-        terang = Object.fromEntries(Object.entries(rata).map(([id, mA]) => [id, Math.min(mA / 12, 1)]));
+        puncak = gabungPuncak(puncak, h.puncak);
+        arusLed = h.led;
+        arusPin = h.pin;
+        terang = Object.fromEntries(Object.entries(h.led).map(([id, mA]) => [id, Math.min(mA / 12, 1)]));
         peringatan = periksa({ board: uno, rangkaian: r, puncak });
+        pemberitahuan = catatan({ board: uno, rangkaian: r, mengambang: h.mengambang });
       }
       bingkai = requestAnimationFrame(langkah);
     } catch (e) {
@@ -297,6 +298,20 @@ void loop() {
 </script>
 
 <svelte:window onkeydown={tombol} />
+
+{#snippet indikator()}
+  {const dipakai = $derived(Object.entries(arusPin).filter(([, mA]) => mA >= 0.05))}
+  {const total = $derived(dipakai.reduce((a, [, mA]) => a + mA, 0))}
+  <div class="arus-pin">
+    {#each dipakai as [p, mA]}
+      <label>{p}
+        <meter min="0" max={uno.arusMaksPinmA} low={uno.arusAmanPinmA} high={uno.arusAmanPinmA} optimum="0" value={mA}></meter>
+        {mA.toFixed(1)} mA
+      </label>
+    {/each}
+    <span>Total pin: <b>{total.toFixed(1)}</b> / {uno.arusMaksTotalmA} mA</span>
+  </div>
+{/snippet}
 
 <main>
   <section>
@@ -349,7 +364,11 @@ void loop() {
         {/each}
       </div>
     {/if}
+    {#if jalan}
+      {@render indikator()}
+    {/if}
     {#each peringatan as p}<p class="peringatan">{p.pesan}</p>{/each}
+    {#each jalan ? pemberitahuan : catatan({ board: uno, rangkaian }) as p}<p class="catatan">{p.pesan}</p>{/each}
     <p class="info">Klik satu titik, lalu titik lain untuk memasang kabel. Geser komponen untuk memindahkan.</p>
   </section>
 </main>
@@ -370,5 +389,7 @@ void loop() {
   .galat { max-height: 30%; overflow: auto; background: #fff1f1; color: #9b1c1c; padding: 8px; margin: 0; white-space: pre-wrap; }
   .info { color: #6b6b70; font-size: 13px; margin: 0; }
   .arus { margin-right: 14px; }
+  .arus-pin { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; max-height: 70px; overflow: auto; }
+  .catatan { background: #fff4d6; color: #6b4e00; border-radius: 6px; padding: 6px 12px; margin: 0; font-size: 13px; }
   .peringatan { background: #e11d2e; color: #fff; border-radius: 6px; padding: 6px 12px; margin: 0; }
 </style>

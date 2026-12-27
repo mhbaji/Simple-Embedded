@@ -1,7 +1,8 @@
 // Chip ATmega328P virtual. Menjalankan biner hasil compile, tanpa meniru kode.
 import {
   CPU, avrInstruction, AVRIOPort, portBConfig, portCConfig, portDConfig,
-  AVRTimer, timer0Config, timer1Config, timer2Config, AVRUSART, usart0Config, PinState,
+  AVRTimer, timer0Config, timer1Config, timer2Config, AVRUSART, usart0Config,
+  AVRADC, adcConfig, PinState,
 } from 'avr8js';
 import { bacaHex } from './hex.js';
 
@@ -17,39 +18,39 @@ export function buatChip(hex, board) {
   };
   for (const cfg of [timer0Config, timer1Config, timer2Config]) new AVRTimer(cpu, cfg);
   new AVRUSART(cpu, usart0Config, board.clockHz);
+  const adc = new AVRADC(cpu, adcConfig);
 
   const baca = () => board.pin.map((p) => HURUF[port[p.port].pinState(p.bit)] ?? 'lepas').join(',');
-
+  let kotor = false;
+  for (const p of Object.values(port)) p.addListener(() => (kotor = true));
   let sekarang = baca();
-  let sejak = 0;
-  let lama = new Map();
-  const catat = () => {
-    lama.set(sekarang, (lama.get(sekarang) ?? 0) + cpu.cycles - sejak);
-    sejak = cpu.cycles;
-    sekarang = baca();
-  };
-  port.B.addListener(catat);
-  port.D.addListener(catat);
 
   return {
-    // Jalankan sejumlah siklus. Hasil: daftar gabungan keadaan pin beserta porsi waktunya (0..1).
-    jalankan(siklus) {
+    get siklus() { return cpu.cycles; },
+    // Keadaan semua pin, urut seperti board.pin, dipisah koma.
+    keadaan: () => sekarang,
+    // Jalankan paling banyak `maks` siklus, berhenti begitu keadaan pin berubah.
+    jalankan(maks) {
       const mulai = cpu.cycles;
-      lama = new Map();
-      sejak = mulai;
-      const akhir = mulai + siklus;
-      while (cpu.cycles < akhir) {
+      while (cpu.cycles - mulai < maks) {
         avrInstruction(cpu);
         cpu.tick();
+        if (kotor) {
+          kotor = false;
+          const baru = baca();
+          if (baru !== sekarang) {
+            sekarang = baru;
+            break;
+          }
+        }
       }
-      catat();
-      const total = cpu.cycles - mulai;
-      return [...lama]
-        .filter(([, n]) => n > 0)
-        .map(([teks, n]) => {
-          const nilai = teks.split(',');
-          return { porsi: n / total, keadaan: Object.fromEntries(board.pin.map((p, i) => [p.nama, nilai[i]])) };
-        });
+      return cpu.cycles - mulai;
+    },
+    aturInput(pin, tinggi) {
+      port[pin.port].setPin(pin.bit, tinggi);
+    },
+    aturAnalog(kanal, volt) {
+      adc.channelValues[kanal] = volt;
     },
   };
 }

@@ -5,7 +5,7 @@ import { ambilKomponen } from './registri.js';
 const kunci = (ref) => `${ref.k}.${ref.p}`;
 
 // keadaan: { D13: 'tinggi' | 'rendah' | 'pullup' | 'lepas', ... }
-export function buatNetlist({ board, rangkaian, keadaan }) {
+export function buatNetlist({ board, rangkaian, keadaan, simpulPin }) {
   // gabungkan semua titik yang tersambung kabel
   const induk = new Map();
   const akar = (a) => {
@@ -23,6 +23,13 @@ export function buatNetlist({ board, rangkaian, keadaan }) {
     if (!nama.has(a)) nama.set(a, `n${nama.size}`);
     return nama.get(a);
   };
+
+  // nama titik tiap pin yang tersambung, untuk membaca tegangannya
+  if (simpulPin) {
+    for (const w of rangkaian.kabel) {
+      for (const ref of [w.dari, w.ke]) if (ref.k === 'uno') simpulPin[ref.p] = node(kunci(ref));
+    }
+  }
 
   const baris = [];
   const model = new Set();
@@ -49,6 +56,33 @@ export function buatNetlist({ board, rangkaian, keadaan }) {
   return ['Simple Embedded', 'Vnol nol 0 0', 'Rnol nol 0 1k', ...baris, ...model, '.op', '.end'].join('\n');
 }
 
+// Titik mana yang punya jalur ke sumber (GND, 5V, pin output atau pull-up) lewat kabel dan resistor.
+export function cariInput({ rangkaian, keadaan }) {
+  const tetangga = new Map();
+  const hubung = (a, b) => {
+    if (!tetangga.has(a)) tetangga.set(a, []);
+    if (!tetangga.has(b)) tetangga.set(b, []);
+    tetangga.get(a).push(b);
+    tetangga.get(b).push(a);
+  };
+  for (const w of rangkaian.kabel) hubung(kunci(w.dari), kunci(w.ke));
+  for (const k of rangkaian.komponen) if (k.jenis === 'resistor') hubung(`${k.id}.1`, `${k.id}.2`);
+
+  const antre = ['uno.GND', 'uno.5V'];
+  for (const [pin, k] of Object.entries(keadaan)) if (k !== 'lepas') antre.push(`uno.${pin}`);
+  const terhubung = new Set(antre);
+  while (antre.length) {
+    for (const b of tetangga.get(antre.pop()) ?? []) {
+      if (!terhubung.has(b)) {
+        terhubung.add(b);
+        antre.push(b);
+      }
+    }
+  }
+  const input = Object.keys(keadaan).filter((p) => keadaan[p] === 'lepas');
+  return { mengambang: new Set(input.filter((p) => !terhubung.has(`uno.${p}`))), input };
+}
+
 export function buatPenghitung(board) {
   const sim = new Simulation();
   const simpanan = new Map();
@@ -61,19 +95,23 @@ export function buatPenghitung(board) {
     sim.setNetList(netlist);
     const hasil = await sim.runSim();
     const arus = {};
+    const volt = { 0: 0 };
     for (const d of hasil.data) {
-      const m = /^i\((v.+)\)$/i.exec(d.name);
-      if (!m) continue;
       const v = d.values[0];
-      arus[m[1].toLowerCase()] = (typeof v === 'number' ? v : v.real) * 1000;
+      const nilai = typeof v === 'number' ? v : v.real;
+      const i = /^i\((v.+)\)$/i.exec(d.name);
+      const t = /^v\((.+)\)$/i.exec(d.name);
+      if (i) arus[i[1].toLowerCase()] = nilai * 1000;
+      else if (t) volt[t[1].toLowerCase()] = nilai;
     }
     if (!('vnol' in arus)) throw new Error('ngspice gagal: ' + sim.getError().join(' '));
-    return arus;
+    return { arus, volt };
   }
 
   // Dihitung hanya saat rangkaian atau keadaan pin berubah. Hasil dalam mA.
   return async function hitung(rangkaian, keadaan) {
-    const netlist = buatNetlist({ board, rangkaian, keadaan });
+    const simpulPin = {};
+    const netlist = buatNetlist({ board, rangkaian, keadaan, simpulPin });
     if (!simpanan.has(netlist)) {
       const janji = antre.then(() => jalankan(netlist));
       antre = janji.catch(() => {});
@@ -81,7 +119,7 @@ export function buatPenghitung(board) {
       simpanan.set(netlist, janji);
       janji.catch(() => simpanan.delete(netlist));
     }
-    const arus = await simpanan.get(netlist);
+    const { arus, volt: voltSimpul } = await simpanan.get(netlist);
     const led = {};
     for (const k of rangkaian.komponen) {
       const v = arus[`vs${k.id.toLowerCase()}`];
@@ -92,6 +130,9 @@ export function buatPenghitung(board) {
       const v = arus[`vp${p.toLowerCase()}`];
       if (v !== undefined) pin[p] = Math.abs(v);
     }
-    return { led, pin, daya: Math.abs(arus.vdaya ?? 0) };
+    const volt = {};
+    for (const [p, n] of Object.entries(simpulPin)) if (p in keadaan) volt[p] = voltSimpul[n] ?? 0;
+    const { mengambang } = cariInput({ rangkaian, keadaan });
+    return { led, pin, daya: Math.abs(arus.vdaya ?? 0), volt, mengambang };
   };
 }

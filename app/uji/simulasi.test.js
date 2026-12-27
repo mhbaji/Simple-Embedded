@@ -17,10 +17,18 @@ const uj = (k, p) => ({ k, p });
 
 test('blink: pin D13 menyala 500 ms lalu mati 500 ms', () => {
   const chip = buatChip(baca('./blink-d13.hex'), uno);
+  const d13ke = uno.pin.findIndex((p) => p.nama === 'D13');
   const nyala = [];
   for (let i = 0; i < 20; i++) {
-    const h = chip.jalankan(1_600_000); // 100 ms
-    nyala.push(h.reduce((a, s) => a + (s.keadaan.D13 === 'tinggi' ? s.porsi : 0), 0));
+    let sisa = 1_600_000; // 100 ms
+    let tinggi = 0;
+    while (sisa > 0) {
+      const menyala = chip.keadaan().split(',')[d13ke] === 'tinggi';
+      const n = chip.jalankan(sisa);
+      if (menyala) tinggi += n;
+      sisa -= n;
+    }
+    nyala.push(tinggi / 1_600_000);
   }
   assert.ok(nyala.slice(1, 5).every((v) => v > 0.99), String(nyala));
   assert.ok(nyala.slice(6, 10).every((v) => v < 0.01), String(nyala));
