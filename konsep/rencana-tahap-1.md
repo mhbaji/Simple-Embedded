@@ -3,7 +3,7 @@
 ## Kesiapan
 Cukup untuk mulai. Yang belum diputuskan bisa diselesaikan sambil jalan:
 - Nama aplikasi (sementara: Simple Embedded)
-- ngspice dipakai sebagai WASM atau program terpisah (diputuskan di langkah 1.0)
+- ngspice: dipakai versi WASM lewat npm, tidak perlu dipasang di Windows (diuji di langkah 1.0)
 - Format file proyek dan antarmuka add-on (dirancang di langkah 1.0 dan 1.1)
 - Lisensi (sebelum dibagikan)
 

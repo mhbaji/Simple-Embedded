@@ -1,0 +1,7 @@
+{
+  "id": "led-merah",
+  "nama": "LED merah 5 mm",
+  "spice": ".model LEDMERAH D(IS=1e-18 N=2 RS=10)",
+  "arusAmanmA": 20,
+  "pin": [ { "nama": "A", "nomor": 1 }, { "nama": "K", "nomor": 2 } ]
+}

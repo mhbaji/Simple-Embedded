@@ -1,0 +1,25 @@
+{
+  "id": "arduino-uno",
+  "nama": "Arduino Uno",
+  "fqbn": "arduino:avr:uno",
+  "clockHz": 16000000,
+  "tegangan": 5,
+  "resistansiPin": 25,
+  "resistansiPullup": 35000,
+  "arusAmanPinmA": 20,
+  "arusMaksPinmA": 40,
+  "pin": [
+    { "nama": "D2", "nomor": 2, "port": "D", "bit": 2 },
+    { "nama": "D3", "nomor": 3, "port": "D", "bit": 3 },
+    { "nama": "D4", "nomor": 4, "port": "D", "bit": 4 },
+    { "nama": "D5", "nomor": 5, "port": "D", "bit": 5 },
+    { "nama": "D6", "nomor": 6, "port": "D", "bit": 6 },
+    { "nama": "D7", "nomor": 7, "port": "D", "bit": 7 },
+    { "nama": "D8", "nomor": 8, "port": "B", "bit": 0 },
+    { "nama": "D9", "nomor": 9, "port": "B", "bit": 1 },
+    { "nama": "D10", "nomor": 10, "port": "B", "bit": 2 },
+    { "nama": "D11", "nomor": 11, "port": "B", "bit": 3 },
+    { "nama": "D12", "nomor": 12, "port": "B", "bit": 4 },
+    { "nama": "D13", "nomor": 13, "port": "B", "bit": 5 }
+  ]
+}
